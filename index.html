@@ -660,7 +660,7 @@
                         <p id="sync-status" class="text-slate-500 text-[10px] tracking-widest uppercase font-semibold">系統連線中</p>
                     </div>
                     
-                    <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="mt-8 grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div class="card p-4 rounded-xl">
                             <span class="text-[10px] text-slate-500 uppercase tracking-[0.2em] font-bold block mb-4 border-b border-white/5 pb-2">資產歷史紀錄 (最近 10 筆)</span>
                             <div id="history-list" class="space-y-3 max-h-[180px] overflow-y-auto pr-2 custom-scrollbar">
@@ -672,6 +672,15 @@
                             <div>
                                 <span class="text-[10px] text-amber-500 uppercase tracking-[0.2em] font-bold block mb-4 border-b border-white/5 pb-2">資產歷史新高紀錄</span>
                                 <div id="high-record-display" class="flex flex-col justify-center min-h-[60px] py-2">
+                                    <span class="text-slate-600 text-[10px] italic">計算中...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card p-4 rounded-xl flex flex-col justify-between border-t-2 border-emerald-500/40">
+                            <div>
+                                <span class="text-[10px] text-emerald-400 uppercase tracking-[0.2em] font-bold block mb-4 border-b border-white/5 pb-2">資產歷史新低紀錄</span>
+                                <div id="low-record-display" class="flex flex-col justify-center min-h-[60px] py-2">
                                     <span class="text-slate-600 text-[10px] italic">計算中...</span>
                                 </div>
                             </div>
@@ -1294,6 +1303,7 @@
         let assetHistory = []; 
         let currentTotalAssets = 0;
         let maxAssetRecord = { amount: 0, timestamp: '' };
+        let minAssetRecord = { amount: 0, timestamp: '' };
         const emptyIfZero = (val) => (val == 0 || val === null || val === undefined) ? "" : val;
 
         async function fetchFxRate() {
@@ -1311,6 +1321,7 @@
         function updateHistoryUI() {
             const listContainer = document.getElementById('history-list');
             const highContainer = document.getElementById('high-record-display');
+            const lowContainer = document.getElementById('low-record-display');
 
             if (!assetHistory || assetHistory.length === 0) {
                 listContainer.innerHTML = '<span class="text-slate-600 text-[10px] italic">尚無歷史紀錄...</span>';
@@ -1333,6 +1344,17 @@
                 highContainer.innerHTML = '<span class="text-slate-600 text-[10px] italic">暫無資產資料...</span>';
             } else {
                 highContainer.innerHTML = `<div class="flex flex-col"><span class="text-xl font-mono text-amber-400 font-bold tracking-tight">${Math.floor(displayAmount).toLocaleString()} <span class="text-xs text-slate-500 ml-1 font-normal">TWD</span></span><span class="text-[10px] text-slate-400 font-mono mt-1">${displayTime}</span></div>`;
+            }
+
+            const hasValidMinRecord = minAssetRecord && minAssetRecord.amount > 0;
+            const isCurrentTotalLow = currentTotalAssets > 0 && (!hasValidMinRecord || currentTotalAssets < minAssetRecord.amount);
+            const displayLowAmount = isCurrentTotalLow ? currentTotalAssets : (hasValidMinRecord ? minAssetRecord.amount : 0);
+            const displayLowTime = isCurrentTotalLow ? '📉 刷新當前估算新低' : `📅 觸底時間: ${minAssetRecord.timestamp || '未紀錄'}`;
+
+            if (displayLowAmount === 0) {
+                lowContainer.innerHTML = '<span class="text-slate-600 text-[10px] italic">暫無資產資料...</span>';
+            } else {
+                lowContainer.innerHTML = `<div class="flex flex-col"><span class="text-xl font-mono text-emerald-400 font-bold tracking-tight">${Math.floor(displayLowAmount).toLocaleString()} <span class="text-xs text-slate-500 ml-1 font-normal">TWD</span></span><span class="text-[10px] text-slate-400 font-mono mt-1">${displayLowTime}</span></div>`;
             }
 
             if (assetHistory.length > 0) {
@@ -1454,10 +1476,13 @@
             const now = new Date();
             const timeString = `${now.getFullYear()}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getDate().toString().padStart(2, '0')} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
             if (currentTotalAssets > maxAssetRecord.amount) maxAssetRecord = { amount: currentTotalAssets, timestamp: timeString };
+            if (currentTotalAssets > 0 && (!minAssetRecord.amount || minAssetRecord.amount <= 0 || currentTotalAssets < minAssetRecord.amount)) {
+                minAssetRecord = { amount: currentTotalAssets, timestamp: timeString };
+            }
             if (currentTotalAssets > 0) { assetHistory.unshift({ amount: currentTotalAssets, timestamp: timeString }); assetHistory = assetHistory.slice(0, 10); }
 
             const data = {
-                lastSave: timeString, assetHistory: assetHistory, maxAssetRecord: maxAssetRecord, 
+                lastSave: timeString, assetHistory: assetHistory, maxAssetRecord: maxAssetRecord, minAssetRecord: minAssetRecord,
                 income: document.getElementById('input-income').value, ammo: document.getElementById('input-ammo').value, travel: document.getElementById('input-travel').value,
                 usPrincipalUsd: document.getElementById('input-us-principal-usd').value, usMarketUsd: document.getElementById('input-us-market-usd').value, tw: document.getElementById('input-tw').value, twMarket: document.getElementById('input-tw-market').value,
                 targetUs: document.getElementById('target-us').value, targetTw: document.getElementById('target-tw').value,
@@ -1491,6 +1516,14 @@
                 if (data) {
                     assetHistory = data.assetHistory || [];
                     if (data.maxAssetRecord) maxAssetRecord = data.maxAssetRecord; else if (assetHistory.length > 0) maxAssetRecord = assetHistory.reduce((max, item) => item.amount > max.amount ? item : max, assetHistory[0]);
+                    if (data.minAssetRecord && data.minAssetRecord.amount > 0) {
+                        minAssetRecord = data.minAssetRecord;
+                    } else if (assetHistory.length > 0) {
+                        const validHistory = assetHistory.filter(item => item.amount > 0);
+                        if (validHistory.length > 0) {
+                            minAssetRecord = validHistory.reduce((min, item) => item.amount < min.amount ? item : min, validHistory[0]);
+                        }
+                    }
                     
                     document.getElementById('input-income').value = emptyIfZero(data.income); document.getElementById('input-ammo').value = emptyIfZero(data.ammo); document.getElementById('input-travel').value = emptyIfZero(data.travel);
                     document.getElementById('input-us-principal-usd').value = emptyIfZero(data.usPrincipalUsd); document.getElementById('input-us-market-usd').value = emptyIfZero(data.usMarketUsd);
