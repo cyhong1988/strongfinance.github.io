@@ -1007,8 +1007,14 @@
                     <button onclick="ylAddRow('yl-you-bank-list')" class="btn-add">+ 新增銀行</button>
                     <div class="section-title mt-8 !border-purple-500">股票庫存</div>
                     <div class="grid grid-cols-2 gap-4">
-                        <div><span class="stock-label">台股市值 (TWD)</span><input type="number" id="yl-you-stock-tw" class="input-field font-mono" oninput="ylCalculate()"></div>
-                        <div><span class="stock-label">美股市值 (USD)</span><input type="number" id="yl-you-stock-us" class="input-field font-mono text-blue-400" oninput="ylCalculate()"></div>
+                        <div>
+                            <span class="stock-label">台股市值 (TWD) <span class="bg-emerald-500/20 text-emerald-400 px-1 py-0.5 rounded ml-1 text-[8px]">自動同步</span></span>
+                            <input type="number" id="yl-you-stock-tw" class="input-field input-readonly font-mono" readonly>
+                        </div>
+                        <div>
+                            <span class="stock-label">美股市值 (USD) <span class="bg-emerald-500/20 text-emerald-400 px-1 py-0.5 rounded ml-1 text-[8px]">自動同步</span></span>
+                            <input type="number" id="yl-you-stock-us" class="input-field input-readonly font-mono text-blue-400" readonly>
+                        </div>
                     </div>
                     <p class="text-[10px] text-slate-500 mt-2 text-right">美股折合 TWD: <span id="yl-you-stock-us-twd">0</span></p>
                 </div>
@@ -1460,10 +1466,18 @@
             gapDisplay.innerText = (balance > 0 ? "+" : "") + balance.toLocaleString();
             gapDisplay.className = `text-2xl font-mono font-bold ${balance >= 0 ? 'loss' : 'profit'}`;
 
+            // 自動同步至第二分頁「進階財務指標計算」
             document.getElementById('calc-cash').value = totalBankCash > 0 ? totalBankCash : 0;
             document.getElementById('calc-tw-stock').value = twMarket > 0 ? twMarket : 0;
             document.getElementById('calc-us-stock').value = usMarketValueUsd > 0 ? usMarketValueUsd : 0;
             if (typeof calcMetrics === 'function') calcMetrics();
+
+            // 自動同步至第三分頁「猷&玲 總資產管理」中「猷」的台股與美股市值
+            const ylStockTwEl = document.getElementById('yl-you-stock-tw');
+            const ylStockUsEl = document.getElementById('yl-you-stock-us');
+            if (ylStockTwEl) ylStockTwEl.value = twMarket > 0 ? twMarket : '';
+            if (ylStockUsEl) ylStockUsEl.value = usMarketValueUsd > 0 ? usMarketValueUsd : '';
+            if (typeof ylCalculate === 'function') ylCalculate();
         }
 
         async function saveData() {
@@ -1986,6 +2000,12 @@
                     document.getElementById('yl-ling-stock-1').value = data.stocks.ling_1 || '';
                     document.getElementById('yl-ling-stock-2').value = data.stocks.ling_2 || '';
                 }
+
+                // 優先同步第一分頁「投資戰略系統」的猷台股與美股市值
+                const mainTwMarket = parseFloat(document.getElementById('input-tw-market')?.value) || 0;
+                const mainUsMarket = parseFloat(document.getElementById('input-us-market-usd')?.value) || 0;
+                if (mainTwMarket > 0) document.getElementById('yl-you-stock-tw').value = mainTwMarket;
+                if (mainUsMarket > 0) document.getElementById('yl-you-stock-us').value = mainUsMarket;
             } catch (e) { 
                 console.error("第三分頁載入失敗", e);
                 document.getElementById('yl-last-update-time').innerText = "最後更新時間: 讀取失敗 (請檢查GAS權限)"; 
@@ -2624,6 +2644,8 @@
                 ylFetchFxRate();
                 ylLoadData();
                 isYlInitialized = true;
+            } else if (tabIndex === 3) {
+                calculate();
             }
 
             if (tabIndex === 4) {
@@ -2643,7 +2665,7 @@
             ckRenderAll();
             ckStartLoop();
             
-            // 延遲執行一次以確保第三分頁 DOM 載入後能順利同步負債
+            // 延遲執行一次以確保第三分頁 DOM 載入後能順利同步負債與股票市值
             setTimeout(() => {
                 ylFetchFxRate();
                 ylLoadData();
